@@ -2,6 +2,8 @@
 
 This is an npm library for node.js. It implements the [PS009 specification for multisignature approval](https://github.com/Permissionless-Software-Foundation/specifications/blob/master/ps009-multisig-approval.md). The main consumers of this library is the [psffpp](https://github.com/Permissionless-Software-Foundation/psffpp) library and various [Cash Stack](https://cashstack.info) infrastructure.
 
+As of **v3.0.0** this package also ships a **PS009 v2 (revision 2)** reference implementation: the Update/Approval transaction workflow scoped to the [File Pinning Protocol (PS010)](https://github.com/Permissionless-Software-Foundation/specifications/blob/master/ps010-file-pinning-protocol.md), where the approved datum is the on-chain `PSP1` registry record (`satsPerMb` + pool payout address) and council membership is proven by SLP NFTs. The PS009 v1 class API documented below is unchanged; the v2 surface is exported alongside it (see [PS009 v2 reference implementation](#ps009-v2-reference-implementation)). There is no PSF token anywhere in v2.
+
 ## Instancing Library
 This library depends on [minimal-slp-wallet](https://www.npmjs.com/package/minimal-slp-wallet). An instance of that library is expected to be injected into this this one when instantiated. Here is an example:
 
@@ -206,6 +208,147 @@ console.log(result)
   true
 */
 ```
+
+## PS009 v2 reference implementation
+
+Spec: [ps009-multisig-approval-v2.md](https://github.com/Permissionless-Software-Foundation/specifications/blob/master/ps009-multisig-approval-v2.md)
+(PS009-R2, draft 2.0.0). The `PSP1` record layout is fixed by
+[PS010 section 4.1](https://github.com/Permissionless-Software-Foundation/specifications/blob/master/ps010-file-pinning-protocol.md).
+
+This is a **reference-first** implementation: it implements the consensus rules
+and byte layouts faithfully and is testable against spec vectors, but it makes no
+network calls of its own. Chain reads, IPFS fetches and NFT lookups are injected
+providers. It is a pure library: no broadcasting, no wallet, no IPFS, no listeners.
+
+The v2 surface is available two ways:
+
+```javascript
+// ESM
+import MultisigApproval, { ps009v2 } from 'psf-multisig-approval'
+import { deriveCouncilAddress, validateApproval } from 'psf-multisig-approval'
+
+// The v1 class remains the default export
+const ps009 = new MultisigApproval({ wallet })
+```
+
+### Council address (section 2)
+
+Compressed operator public keys are sorted lexicographically and turned into an
+n-of-m P2SH multisig address, so every party recomputes the same address:
+
+```javascript
+import { deriveCouncilAddress } from 'psf-multisig-approval'
+
+const council = deriveCouncilAddress({
+  pubkeys: [
+    '021ca211a04a1d489ae77e01c28c97b02e733893890fda00a359ca8956c2e0d259',
+    '0361fd21512b9072e8f6b984d9b04c57e5779867c2ad002999372268770fcb2674',
+    '03b9bdc40c478ab0536be29c368b26c48a5e8d6867fc34b77c727ab690365aae91',
+    '033c930d4cff4ba68a70f7a21443e20ad4176173380d21f8c3ce27f7ce947f3246',
+    '024be54accec310c2636140336ae548d610ba9b7ce300b3f42494b4a6f2963731f'
+  ],
+  requiredSignatures: 3
+})
+// council.address      -> 'bitcoincash:pqntzt6wcp38h8ud68wjnwh437uek76lhvhlwcm4fj'
+// council.scriptHex    -> P2SH scriptPubKey (a914...87)
+// council.redeemScript -> sorted 3-of-5 multisig redeem script
+```
+
+### PSP1 registry record (PS010 section 4.1)
+
+```javascript
+import { encodePsP1, parsePsP1Record } from 'psf-multisig-approval'
+
+const record = encodePsP1({
+  poolCashAddr: 'bitcoincash:pzypdf3wv89zy75mvjj4aetn63nq8sc3cufmnkzzjq',
+  validFromHeight: 920000,
+  satsPerMb: 2000,
+  prevRegistryTxid: '00'.repeat(32)   // genesis
+})
+// record.scriptHex is the exact vout[0] scriptPubKey bytes
+
+parsePsP1Record(record.scriptHex)
+// { version: 1, poolCashAddr, validFromHeight, satsPerMb, prevRegistryTxid, ... }
+```
+
+`validFromHeight` and `satsPerMb` are uint64 **little-endian** (always 8 bytes).
+`prevRegistryTxid` is 32 raw bytes in Bitcoin **internal byte order**; the codec
+takes and returns the displayed txid and reverses it, matching PS010's
+implementation note. Unknown versions and truncated pushes are rejected.
+
+### Update and Approval transactions (sections 4 and 5)
+
+```javascript
+import { buildUpdateTransaction, buildApprovalTransaction } from 'psf-multisig-approval'
+
+// Update Transaction: OP_RETURN { cid, endorses, ts } in vout[0], from a P2PKH.
+const update = buildUpdateTransaction({
+  cid: 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi',
+  endorses: announcementTxid,          // the PSP1 announcement being approved
+  ts: 1770000000000,
+  inputs: [{ txid, vout, satoshis, script, address }],
+  privKeys: [wif],
+  changeAddress: 'bitcoincash:...'
+})
+
+// Approval Transaction: OP_RETURN APPROVAL <updateTxid> in vout[0],
+// 546 sats to vout[1] (Reference Address), change back to the council P2SH.
+const approval = buildApprovalTransaction({
+  utxid: update.txid,
+  utxos: [{ txid, vout, satoshis }],   // council P2SH UTXOs
+  council,                             // from deriveCouncilAddress()
+  privKeys: [wif1, wif2],              // n-of-m subset; fewer -> partial tx
+  referenceAddress: 'bitcoincash:qrwe6kxhvu47ve6jvgrf2d93w0q38av7s5xm9xfehr'
+})
+// approval.hex, approval.txid, approval.complete, approval.signatures
+```
+
+Passing the PSP1 epoch fields instead of `cid` to `buildUpdateTransaction()`
+builds the `PSP1` announcement transaction itself (the record the Update
+Transaction endorses), signed from a council UTXO.
+
+### Validation (section 6)
+
+`validateApproval()` runs all ten section 6 steps. It never touches the network:
+every chain/IPFS lookup is an injected provider, and a missing provider is a
+validation failure (fail closed), not a silent pass.
+
+```javascript
+const result = await validateApproval({
+  atxid: approvalTxid,
+  utxid: updateTxid,
+  psp1Txid: announcementTxid,
+  council: {
+    groupTokenId: '8e8d90eb...',       // expected council Group Token
+    requiredSignatures: 3,            // published n-of-m threshold
+    address: 'bitcoincash:pq...'      // optional: assert the recomputed address
+  },
+  referenceAddress: 'bitcoincash:qrwe...',
+
+  // Injected providers (all optional except psp1FromChain once supplied):
+  psp1FromChain: async (txid) => txDetails,
+  getTx: async (txid) => txDetails,
+  getTxHistory: async (address) => [{ tx_hash, height }],
+  getCidData: async (cid) => membershipJson,
+  getNft: async (tokenId) => ({ tokenId, groupTokenId, holder }),
+  wasNftHeldBy: async ({ tokenId, address }) => true   // historical NFT holding
+})
+
+// { valid: true, errors: [], checks: [...10 steps...], epoch: {...}, council: {...} }
+// or
+// { valid: false, errors: [{ step, code, message }], ... }
+```
+
+Each failure carries a stable `code` distinguishable per step, e.g.
+`PSP1_READ_FAILED`, `HEIGHT_NOT_MONOTONIC`, `AT_REFERENCES_DIFFERENT_UPDATE`,
+`GROUP_TOKEN_MISMATCH`, `NFT_NOT_IN_GROUP`, `ADDRESS_PUBKEY_MISMATCH`,
+`NFT_NOT_HELD`, `INSUFFICIENT_SIGNATURES`, `ENDORSES_MISMATCH`,
+`PSP1_FIRST_VIN_NOT_COUNCIL` (PS010 F9). Signature checks use the BCH script
+interpreter against the recomputed multisig redeem script, so "n-of-m" is
+cryptographically verified, not merely counted.
+
+See `lib/ps009v2/` for the implementation and `test/unit/ps009v2-*.js` for the
+spec byte-layout vectors and the full Update → Approval → validate flow.
 
 # License
 [MIT](LICENSE.md)

@@ -10,6 +10,7 @@ import axios from 'axios'
 // Local libraries
 import NFTs from './lib/nfts.js'
 import UtilLib from './lib/util.js'
+import ps009v2 from './lib/ps009v2/index.js'
 
 class MultisigApproval {
   constructor (localConfig = {}) {
@@ -416,3 +417,29 @@ class MultisigApproval {
 }
 
 export default MultisigApproval
+
+/*
+  PS009 v2 (Multisig Rate Approval, revision 2) exports.
+
+  The v1 class above is unchanged; the v2 reference implementation is exported
+  both as the `ps009v2` namespace and as named functions. See the PS009 v2
+  spec: https://github.com/Permissionless-Software-Foundation/specifications/blob/master/ps009-multisig-approval-v2.md
+*/
+export { ps009v2 }
+
+export {
+  deriveCouncilAddress,
+  deriveAddressFromPubkey,
+  normalizeAddress,
+  addressesEqual,
+  encodePsP1,
+  parsePsP1Record,
+  isPsP1Record,
+  buildUpdateTransaction,
+  parseUpdateRecord,
+  buildUpdateOpReturn,
+  buildApprovalTransaction,
+  parseApprovalRecord,
+  buildApprovalOpReturn,
+  validateApproval
+} from './lib/ps009v2/index.js'
