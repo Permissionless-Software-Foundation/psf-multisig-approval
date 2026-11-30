@@ -276,6 +276,29 @@ parsePsP1Record(record.scriptHex)
 takes and returns the displayed txid and reverses it, matching PS010's
 implementation note. Unknown versions and truncated pushes are rejected.
 
+The append-only chain rule (PS010 section 4.3) and the epoch interval (section
+4.4) are checked by two pure helpers — useful for a registry sync that has to
+reject gaps, forks, duplicates and re-announcements:
+
+```javascript
+import { validateRegistryChain, resolveRegistryEpoch } from 'psf-multisig-approval'
+
+// epochs, oldest first: { txid, record | scriptHex }
+const chain = validateRegistryChain([
+  { txid: genesisTxid, record: genesisRecord },
+  { txid: secondTxid, record: secondRecord }
+])
+// { valid, length, epochs, errors: [{ index, code, txid, message }] }
+// codes: ERR_REGISTRY_GENESIS_PREV_NONZERO, ERR_REGISTRY_CHAIN_MISMATCH,
+//        ERR_REGISTRY_DUPLICATE_TXID, ERR_REGISTRY_HEIGHT_NOT_INCREASING,
+//        ERR_REGISTRY_NOT_PSP1, ERR_REGISTRY_TXID_MISSING
+
+resolveRegistryEpoch({ chain, height: 920600 })
+// { epoch, index, validFromHeight, nextHeight } | null
+// epoch i covers [H_i, H_{i+1}); the latest epoch extends to +infinity and
+// resolution is a function of block height only.
+```
+
 ### Update and Approval transactions (sections 4 and 5)
 
 ```javascript
@@ -300,12 +323,48 @@ const approval = buildApprovalTransaction({
   privKeys: [wif1, wif2],              // n-of-m subset; fewer -> partial tx
   referenceAddress: 'bitcoincash:qrwe6kxhvu47ve6jvgrf2d93w0q38av7s5xm9xfehr'
 })
-// approval.hex, approval.txid, approval.complete, approval.signatures
+// approval.hex, approval.txid, approval.complete, approval.signatures,
+// approval.signedBy, approval.signers
 ```
 
 Passing the PSP1 epoch fields instead of `cid` to `buildUpdateTransaction()`
 builds the `PSP1` announcement transaction itself (the record the Update
 Transaction endorses), signed from a council UTXO.
+
+### Council signing (sections 5 and 6 step 9)
+
+An Approval Transaction is signed by a subset of the council. Only council
+public keys are accepted — a key that is not on the council throws rather than
+being silently dropped, a repeated key is idempotent (double-sign adds one
+signature), and signatures are capped at the threshold `n` (extra keys are
+dropped, never serialized past `n`). `approval.signedBy` lists the keys that
+signed in that call and `approval.signers` lists every key with a signature.
+
+Because the council does not share a machine, a partially signed AT can be
+handed to the next operator. `addCouncilSignatures()` re-attaches the prevouts,
+recovers the existing signatures, and adds this round's; the result is
+byte-identical to signing with the union of the keys in one shot:
+
+```javascript
+import { addCouncilSignatures } from 'psf-multisig-approval'
+
+const round1 = buildApprovalTransaction({
+  utxid: update.txid, utxos, council, privKeys: [wif1], referenceAddress
+})
+// round1.signatures === 1, round1.complete === false
+
+const round2 = addCouncilSignatures({
+  hex: round1.hex,
+  council,
+  utxos,                    // the same prevouts (prevout amount is required)
+  privKeys: [wif2]
+})
+// round2.signatures === 2, round2.complete === true, 2-of-3 threshold met
+```
+
+Note that on BCH the txid commits to the scriptSigs: a partially signed AT has a
+provisional txid, and only the final (fully signed) txid is the transaction's
+identity.
 
 ### Validation (section 6)
 
@@ -348,7 +407,8 @@ interpreter against the recomputed multisig redeem script, so "n-of-m" is
 cryptographically verified, not merely counted.
 
 See `lib/ps009v2/` for the implementation and `test/unit/ps009v2-*.js` for the
-spec byte-layout vectors and the full Update → Approval → validate flow.
+spec byte-layout vectors, the council-boundary vectors (n-of-m derivation,
+signing rounds, registry epochs) and the full Update → Approval → validate flow.
 
 # License
 [MIT](LICENSE.md)
