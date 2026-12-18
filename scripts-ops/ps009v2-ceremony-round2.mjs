@@ -38,7 +38,11 @@ function loadWallet (walletName) {
     return Promise.resolve({ wif: walletName, address: null })
   }
   const doc = JSON.parse(readFileSync(`${WALLET_DIR}/${walletName}.json`, 'utf8'))
-  const wallet = new Wallet(doc.wallet.mnemonic, { interface: 'rest-api', restURL: 'https://bch.fullstack.cash/v6/' })
+  // Pass the wallet's recorded hdPath when present — the minimal-slp-wallet default
+  // derivation may NOT match the stored key (devops/ops2 hit exactly this: default path
+  // derived a non-council pubkey; the council-member guard rejected it pre-sign).
+  const advanced = doc.wallet.hdPath ? { hdPath: doc.wallet.hdPath } : {}
+  const wallet = new Wallet(doc.wallet.mnemonic, { interface: 'rest-api', restURL: 'https://bch.fullstack.cash/v6/', ...advanced })
   return wallet.walletInfoPromise.then(() => {
     const wif = wallet.walletInfo.privateKey
     if (!wif) throw new Error(`wallet '${walletName}' exposes no privateKey WIF`)
