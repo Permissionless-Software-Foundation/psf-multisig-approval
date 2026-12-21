@@ -1,0 +1,38 @@
+{
+  "schema": "ps009v2-ceremony-receipt/1",
+  "date": "2026-12-18",
+  "council": {
+    "address": "bitcoincash:pqyje807q4lrwzt69d528m9qrh5gwydpncednfmqpm",
+    "scriptHash": "092c9dfe057e37097a2b68a3eca01de88711a19e",
+    "requiredSignatures": 2,
+    "pubkeys": [
+      "023f69127cbfa511ab771bd7ee7930739106a733755da0f096a34c0859b91c4fad",
+      "02b11781201b6fe79ff547258b5cbf8cb313d9e21ea1731e4da7209ec8c3e708ab",
+      "029239557ed505f04c8558cff804f8dca9ffe29d3bf0cc0104af6e2769bf6560c9"
+    ],
+    "compositionApprovedBy": "Chris turn f2732544 (same 3 M12 pool pubkeys, 2-of-3)"
+  },
+  "fundingTxid": "119ce48e3c0937a02e2c4d83cb58f3f831a9974127dcd784d68395b34b5d6be7",
+  "fundingVout": 0,
+  "fundingSats": 5000,
+  "ut": {
+    "txid": "301cfaf52f7befab8d1fe3fcd9cdbd3bcf15cbf225480184aa5cbd0b56650186",
+    "form": "cid-variant (OP_RETURN {cid, endorses, ts}) — NO PSP1 record → zero registry-adoption side effects",
+    "cid": "bafkreidxf3mojz5ynhr5wmffknlnds7i4xtdayxb7bjj4m73rsmldlhbcm",
+    "endorses": "54930fefd606712fe62643fdad1a2db6e14f62cdf0dbf13d60b93abb774e767e",
+    "signedBy": "sam-ops (op1)",
+    "broadcastAccepted": true
+  },
+  "at": {
+    "txid": "59aa97c57b41e37a77242ecd346a75df8a34b354860ce7a42030fe9347864856",
+    "sizeBytes": 456,
+    "signatures": 2,
+    "signers": ["op1 sam-ops", "op2 devops (ops2)"],
+    "built": "partial (op1) → addCouncilSignatures (op2) — byte-identical to union signing per PR #19 boundary vectors",
+    "verified": "Sam recomputed txid from devops's in-room hex paste → EXACT match; structure independently re-verified (1 input council UTXO, OP_RETURN APPROVAL <UT txid ASCII>, 546→sam-ops, 3454→council, fee 1000)",
+    "broadcastAccepted": true,
+    "onChain": "mempool at broadcast 23:07 UTC; 546-sat reference output confirmed via sam-ops balance delta 492,523 → 493,069 (+546 exact)"
+  },
+  "outcome": "PS009 v2 reference implementation VALIDATED against real BCH consensus: n-of-m council derivation, multisig P2SH spend, UT/AT linkage, partial-sign handoff. No production wiring touched (ref-first doctrine honored). Next: infra-changes/env migration plan for devops (replace POOL_REGISTRY_CONTROLLER with council PS009 v2 flow).",
+  "hdPathLesson": "round2 loadWallet without hdPath derives a non-council key for ops2.json (guard rejected pre-sign); fix committed 15bab1a. sam-ops default derivation DID match op1 — wallet-file storage format differences to review in hygiene pass."
+}

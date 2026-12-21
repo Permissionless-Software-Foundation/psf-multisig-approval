@@ -1,0 +1,21 @@
+{
+  "note": "PS009 v2 council ceremony constants — Chris-approved 2026-12-18 (turn f2732544): council = the three M12 pool pubkeys, threshold 2-of-3 (pools pattern: op1+op2 sign, op3 emergency). Ceremony = UT (cid variant, NO PSP1 record -> zero registry-adoption side effects) + AT (APPROVAL OP_RETURN + 546-sat reference output) validating derivation, multisig spend, UT/AT linkage and round-based signing against real consensus. Test intent: cid = Gen-3 canary-01 (real pinned content); endorses = Gen-3 funding txid (real linkage, NOT a PSP1 announcement).",
+  "council": {
+    "pubkeys": [
+      "023f69127cbfa511ab771bd7ee7930739106a733755da0f096a34c0859b91c4fad",
+      "02b11781201b6fe79ff547258b5cbf8cb313d9e21ea1731e4da7209ec8c3e708ab",
+      "029239557ed505f04c8558cff804f8dca9ffe29d3bf0cc0104af6e2769bf6560c9"
+    ],
+    "requiredSignatures": 2,
+    "address": "bitcoincash:pqyje807q4lrwzt69d528m9qrh5gwydpncednfmqpm",
+    "scriptHex": "a914092c9dfe057e37097a2b68a3eca01de88711a19e87",
+    "redeemScript": "5221023f69127cbfa511ab771bd7ee7930739106a733755da0f096a34c0859b91c4fad21029239557ed505f04c8558cff804f8dca9ffe29d3bf0cc0104af6e2769bf6560c92102b11781201b6fe79ff547258b5cbf8cb313d9e21ea1731e4da7209ec8c3e708ab53ae"
+  },
+  "ceremony": {
+    "cid": "bafkreidxf3mojz5ynhr5wmffknlnds7i4xtdayxb7bjj4m73rsmldlhbcm",
+    "endorses": "54930fefd606712fe62643fdad1a2db6e14f62cdf0dbf13d60b93abb774e767e",
+    "councilUtxo": { "txid": "119ce48e3c0937a02e2c4d83cb58f3f831a9974127dcd784d68395b34b5d6be7", "vout": 0, "satoshis": 5000 },
+    "referenceAddress": "bitcoincash:qrkmgmrt2gh5432gfzs0gx9gq6c3lg6wngpuh0yk95",
+    "feeSats": 1000
+  }
+}
