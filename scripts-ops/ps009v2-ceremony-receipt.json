@@ -3,7 +3,7 @@
   "date": "2026-12-18",
   "council": {
     "address": "bitcoincash:pqyje807q4lrwzt69d528m9qrh5gwydpncednfmqpm",
-    "scriptHash": "092c9dfe057e37097a2b68a3eca01de88711a19e87",
+    "scriptHash": "092c9dfe057e37097a2b68a3eca01de88711a19e",
     "requiredSignatures": 2,
     "pubkeys": [
       "023f69127cbfa511ab771bd7ee7930739106a733755da0f096a34c0859b91c4fad",
